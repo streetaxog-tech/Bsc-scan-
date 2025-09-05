@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Safe BscScan Clone</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/ethers/dist/ethers.min.js"></script>
+</head>
+<body class="bg-gray-900 text-white">
+
+<div id="root"></div>
+
+<script type="text/javascript">
+const e = React.createElement;
+
+function App() {
+  const [wallet, setWallet] = React.useState('');
+  const [balance, setBalance] = React.useState('0');
+  const [transferAmount, setTransferAmount] = React.useState('0');
+  const [transferToken, setTransferToken] = React.useState('USDT');
+  const [requests, setRequests] = React.useState([]);
+
+  // Connect wallet
+  const connectWallet = async () => {
+    if (!window.ethereum) return alert('Install MetaMask!');
+    const provider = new ethers.providers.Web3Provider(window.ethereum);
+    const accounts = await provider.send('eth_requestAccounts', []);
+    setWallet(accounts[0]);
+
+    // Save wallet to backend
+    await axios.post('http://localhost:5000/api/save-wallet', { wallet: accounts[0] });
+
+    // Get BNB balance
+    const bal = await provider.getBalance(accounts[0]);
+    setBalance(ethers.utils.formatEther(bal));
+  };
+
+  // Create transfer request
+  const createTransferRequest = async () => {
+    if (!wallet || transferAmount <= 0) return alert('Invalid wallet or amount');
+    const response = await axios.post('http://localhost:5000/api/transfer-request', {
+      wallet,
+      amount: transferAmount,
+      token: transferToken
+    });
+    alert('Transfer request created!');
+    fetchRequests();
+  };
+
+  // Fetch all transfer requests
+  const fetchRequests = async () => {
+    const res = await axios.get('http://localhost:5000/api/get-info');
+    setRequests(res.data.transferRequests);
+  };
+
+  // Approve transfer (demo, user signs actual transfer in real DApp)
+  const approveRequest = async (id) => {
+    await axios.post('http://localhost:5000/api/approve', { id });
+    fetchRequests();
+  };
+
+  // Deny transfer
+  const denyRequest = async (id) => {
+    await axios.post('http://localhost:5000/api/deny', { id });
+    fetchRequests();
+  };
+
+  React.useEffect(() => { fetchRequests(); }, []);
+
+  return e('div', { className: 'container mx-auto p-4' },
+    e('h1', { className: 'text-3xl font-bold text-yellow-400 mb-4' }, 'Safe BscScan Clone'),
+
+    e('div', { className: 'mb-4' },
+      e('button', { className: 'bg-yellow-400 text-black p-2 rounded-lg mr-4', onClick: connectWallet }, 'Check Now / Connect Wallet')
+    ),
+
+    wallet && e('p', { className: 'mb-2' }, `Connected Wallet: ${wallet}`),
+    wallet && e('p', { className: 'mb-2' }, `BNB Balance: ${balance}`),
+
+    wallet && e('div', { className: 'flex mb-4' },
+      e('input', {
+        type: 'text',
+        placeholder: 'Amount to transfer',
+        value: transferAmount,
+        onChange: (e) => setTransferAmount(e.target.value),
+        className: 'p-2 rounded-l-lg text-black mr-2'
+      }),
+      e('select', {
+        value: transferToken,
+        onChange: (e) => setTransferToken(e.target.value),
+        className: 'p-2 rounded-l-lg text-black mr-2'
+      },
+        e('option', { value: 'USDT' }, 'USDT'),
+        e('option', { value: 'BNB' }, 'BNB')
+      ),
+      e('button', { className: 'bg-yellow-400 text-black p-2 rounded-r-lg', onClick: createTransferRequest }, 'Transfer')
+    ),
+
+    e('h2', { className: 'text-xl font-bold text-yellow-400 mb-2' }, 'Transfer Requests'),
+    e('table', { className: 'min-w-full bg-gray-800 rounded-lg' },
+      e('thead', { className: 'bg-gray-700' },
+        e('tr', null,
+          e('th', { className: 'p-2' }, 'Wallet'),
+          e('th', { className: 'p-2' }, 'Amount'),
+          e('th', { className: 'p-2' }, 'Token'),
+          e('th', { className: 'p-2' }, 'Status'),
+          e('th', { className: 'p-2' }, 'Actions')
+        )
+      ),
+      e('tbody', null,
+        requests.map(req =>
+          e('tr', { key: req.id, className: 'border-t border-gray-600' },
+            e('td', { className: 'p-2' }, req.wallet),
+            e('td', { className: 'p-2' }, req.amount),
+            e('td', { className: 'p-2' }, req.token),
+            e('td', { className: 'p-2' }, req.status),
+            e('td', { className: 'p-2' },
+              req.status === 'pending' && e('div', { className: 'flex space-x-2' },
+                e('button', { className: 'bg-green-500 text-black p-1 rounded', onClick: () => approveRequest(req.id) }, 'Approve'),
+                e('button', { className: 'bg-red-500 text-black p-1 rounded', onClick: () => denyRequest(req.id) }, 'Deny')
+              )
+            )
+          )
+        )
+      )
+    )
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(e(App));
+</script>
+
+</body>
+</html>
